@@ -62,7 +62,7 @@ Force it with `histreel --lang en export`. The English texts live in
 
 ## Install
 
-From a checkout:
+From the AUR (`yay -S histreel`) or from a checkout:
 
 ```bash
 pip wheel . --no-deps -w dist

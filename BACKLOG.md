@@ -10,4 +10,4 @@
 - [x] Clean up (`b`) and write (`s`)
 - [x] German and English
 - [x] Public release under GPL-3.0-or-later
-- [ ] AUR package
+- [x] AUR package (https://aur.archlinux.org/packages/histreel)
