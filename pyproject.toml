@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "histreel"
+dynamic = ["version"]
+description = "Your terminal year, rewound: shell history wrapped"
+requires-python = ">=3.10"
+readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE", "histreel/data/LICENSE-*.txt"]
+authors = [{ name = "Christoph Langner" }]
+classifiers = ["Environment :: Console", "Topic :: System :: Shells"]
+
+[project.urls]
+Homepage = "https://github.com/freiversum/histreel"
+dependencies = []
+
+[project.optional-dependencies]
+tui = ["textual>=1.0"]
+
+[project.scripts]
+histreel = "histreel.__main__:main"
+
+[tool.setuptools]
+packages = ["histreel", "histreel.data"]
+
+[tool.setuptools.package-data]
+histreel = ["data/*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "histreel.__version__" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

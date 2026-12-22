@@ -1,0 +1,7 @@
+# echte Daten und daraus erzeugte Bilder bleiben lokal
+__pycache__/
+dist/
+build/
+*.egg-info/
+histreel-*/
+docs/
