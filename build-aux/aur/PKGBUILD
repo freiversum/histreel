@@ -15,7 +15,7 @@ optdepends=('librsvg: PNG export'
 makedepends=('python-build' 'python-installer' 'python-setuptools' 'python-wheel')
 checkdepends=('python-pytest')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('ec5a550fe2702be98dc6f43fe2acad7f5f94f3b6625674cae257ff2aa5fcc80b')
+sha256sums=('fffc43129be3dbcdad6fcc84c94830f033e4ec293ff07ee3881ba4911c760522')
 
 build() {
   cd "$pkgname-$pkgver"
