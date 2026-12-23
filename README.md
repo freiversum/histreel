@@ -62,15 +62,23 @@ Force it with `histreel --lang en export`. The English texts live in
 
 ## Install
 
-From the AUR (`yay -S histreel`) or from a checkout:
+Arch Linux, from the AUR:
 
 ```bash
-pip wheel . --no-deps -w dist
-pipx install dist/histreel-*.whl
+yay -S histreel
 ```
 
-PNG export needs `resvg` or `rsvg-convert`. A Debian package comes from
-`build-aux/build-deb.sh` (needs `dpkg-deb`).
+Other distributions, one file with Textual included (Python 3.10 or newer):
+
+```bash
+curl -LO https://github.com/freiversum/histreel/releases/latest/download/histreel.pyz
+python3 histreel.pyz
+```
+
+Debian 13 and newer can use the `.deb` from the
+[latest release](https://github.com/freiversum/histreel/releases/latest) instead.
+
+From a checkout: `pipx install '.[tui]'`. PNG export needs `resvg` or `rsvg-convert`.
 
 ## Export
 
