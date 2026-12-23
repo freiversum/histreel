@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+- Release files on GitHub: `histreel.pyz` (one file with Textual, runs with `python3`) and the Debian package, built by a workflow (`build-aux/build-pyz.sh`).
+
+## [Unreleased]
+
 ## [0.5.1] - 2026-12-22
 
 ### Changed
