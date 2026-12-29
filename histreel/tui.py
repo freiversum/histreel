@@ -18,7 +18,7 @@ from textual.widgets import ContentSwitcher, Footer, Static
 from . import story
 from .aliases import defined, suggest
 from . import repair
-from .check import inspect, pace, write_rc
+from .check import RC, inspect, pace, rc_name, shells as check_shells, write_rc
 from .export import export, renderer
 from .facts import build
 from .i18n import tr, weekdays
@@ -323,10 +323,10 @@ class Schreiben(Dialog):
     """Den Vorschlag aus „Quellen“ in die rc-Dateien schreiben."""
     BINDINGS = [Binding("j", "run", show=False)]
 
-    def __init__(self, checks, home, per_day, shells):
+    def __init__(self, checks, home, per_day, shells, dated=()):
         super().__init__()
         self.title = tr("History-Einstellungen schreiben")
-        self.checks, self.home, self.per_day, self.shells = checks, home, per_day, shells
+        self.checks, self.home, self.per_day, self.shells, self.dated = checks, home, per_day, shells, dated
         self.done, self.written, self.error = False, [], ""
 
     def body(self):
@@ -359,7 +359,7 @@ class Schreiben(Dialog):
             return
         for shell in self.shells:
             try:
-                done = write_rc(self.home, shell, self.per_day)
+                done = write_rc(self.home, shell, self.per_day, shell in self.dated)
             except OSError as error:
                 self.error = error.strerror or str(error)
                 break
@@ -416,8 +416,8 @@ class _Histreel(App):
         self.git_cache = {}
         self.cache = {}
         self.per_day = pace(cleaned)
-        self.cleaned_families = cleaned.families()
-        self.checks = inspect(home, cleaned.families(), self.per_day) if home else []
+        self.shells, self.dated = check_shells(cleaned, home) if home else [], cleaned.dated()
+        self.checks = inspect(home, self.shells, self.per_day, self.dated) if home else []
         self.jobs, self.rescan = jobs, rescan      # nur fürs eigene Home: Bereinigen und Schreiben
         self.existing = defined(home) if home else set()
 
@@ -708,15 +708,15 @@ class _Histreel(App):
         self.push_screen(Aufraeumen(jobs, self.home, repair.other_shells(), repair.own_shell()), after)
 
     def action_write(self):
-        from .check import RC
-        shells = [shell for shell, rc in RC.items() if any(name == rc and diff for name, _, diff in self.checks)]
+        changed_rc = {name for name, _, diff in self.checks if diff}
+        shells = [shell for shell in self.shells if shell in RC and rc_name(self.home, shell) in changed_rc]
 
         def after(changed):
             if changed:
-                self.checks = inspect(self.home, self.cleaned_families, self.per_day)
+                self.checks = inspect(self.home, self.shells, self.per_day, self.dated)
                 self.show_checks()
 
-        self.push_screen(Schreiben(self.checks, self.home, self.per_day, shells), after)
+        self.push_screen(Schreiben(self.checks, self.home, self.per_day, shells, self.dated), after)
 
     def action_diff(self):
         self.show_diff = not self.show_diff

@@ -85,6 +85,15 @@ def test_claude_lines_are_removed_once_per_call():
     assert clean([src("bash", (T + 500, "make"), (T - 60, "make"))], runs).stats[0]["claude"] == 0
 
 
+def test_every_secret_of_a_line_is_masked():
+    assert tips.mask("A_TOKEN=abc123 B_SECRET=def987 x") == ("A_TOKEN=•••••• B_SECRET=•••••• x", "abc123 · def987")
+    assert tips.mask("tool --password 'zwei Worte' --token=abcdef") == ("tool --password '••••••' --token=••••••", "zwei Worte · abcdef")
+    assert tips.mask('P_TOKEN=ab"cd"ef x')[0] == "P_TOKEN=•••••• x"
+    assert tips.mask("A_TOKEN=abc B_TOKEN=abcdef x")[0] == "A_TOKEN=•••••• B_TOKEN=•••••• x"
+    assert tips.mask("A_TOKEN=abc123 run wert-eins wert-zwei", "wert-eins\nwert-zwei")[0] == "A_TOKEN=•••••• run •••••• ••••••"
+    assert tips.mask("ls") is None
+
+
 def test_secrets_are_found_and_never_shown():
     found = {
         "qpdf --password=Sommer2026 --decrypt a b": "--password ••••••",
@@ -95,12 +104,24 @@ def test_secrets_are_found_and_never_shown():
         "curl -u admin:ge-heim x": "-u …:••••••",
         "export API_TOKEN=abc123": "API_TOKEN=••••••",
         "echo ge-heim | sudo -S ls": "echo •••••• | sudo -S",
+        "GITHUB_TOKEN=abc123 gh repo list": "GITHUB_TOKEN=••••••",
+        "(S3_TOKEN2='abc 123' deploy)": "S3_TOKEN2=••••••",
+        "MYSQL_PWD=abc123 mysql": "MYSQL_PWD=••••••",
+        "GH_PAT=abc123 gh": "GH_PAT=••••••",
+        "SSH_PRIVATE_KEY=abc123 x": "SSH_PRIVATE_KEY=••••••",
+        "api_token=abc123 x": "api_token=••••••",
+        "docker run --env=API_TOKEN=abc123 -eX=1 img": "API_TOKEN=••••••",
+        "docker run -eAPI_TOKEN=abc123 img": "API_TOKEN=••••••",
+        "set -gx API_TOKEN abc123": "API_TOKEN ••••••",
+        "$env.API_TOKEN = 'abc123'": "API_TOKEN = ••••••",
     }
     for cmd, shown in found.items():
         assert tips.secret(cmd) == shown, cmd
     for cmd in ('qpdf --password="$PW" a', "qpdf --password-file=pw a", "docker login --password-stdin",
                 "curl -H 'Authorization: Bearer $TOKEN' x", "curl -H 'Authorization: Bearer <token>' x",
-                "export TOKEN_FILE=~/t", "mysql -u root -p db", "ssh user@host", "docker build --secret id=x,src=y ."):
+                "export TOKEN_FILE=~/t", "mysql -u root -p db", "ssh user@host", "docker build --secret id=x,src=y .",
+                "API_TOKEN=$(pass show x) deploy", "API_TOKEN=`pass x` deploy", 'API_TOKEN="$T" deploy', "TOKENIZERS_PARALLELISM=false x",
+                "x max_token=512", "set -e API_TOKEN other", "OLDPWD=abc123 x", "set -gx API_TOKEN $T", "PATTERN=abc123 x"):
         assert tips.secret(cmd) is None, cmd
 
 

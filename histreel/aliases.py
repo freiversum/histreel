@@ -10,6 +10,7 @@ import shutil
 from collections import Counter
 
 from .facts import BUILTINS
+from .shellrc import rc_path
 
 MIN_TIMES, MIN_LENGTH = 5, 10
 SECRET = re.compile(r"pass|token|secret|api[-_]?key|key=|://[^/\s]*@", re.I)
@@ -19,7 +20,7 @@ DEFINED = re.compile(r"^\s*alias\s+([\w.-]+)=", re.M)
 def defined(home):
     """Schon vergebene Aliasnamen."""
     names = set()
-    for rc in (".bashrc", ".bash_aliases", ".zshrc"):
+    for rc in (".bashrc", ".bash_aliases", rc_path(home, "zsh")):
         try:
             with open(os.path.join(home, rc), encoding="utf-8", errors="replace") as fh:
                 names.update(DEFINED.findall(fh.read()))

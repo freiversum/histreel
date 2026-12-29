@@ -2,10 +2,19 @@
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-29
+
 ### Added
 - Release files on GitHub: `histreel.pyz` (one file with Textual, runs with `python3`) and the Debian package, built by a workflow (`build-aux/build-pyz.sh`).
+- zsh: the history is found through `HISTFILE` in `~/.zshrc` (also in `~/.bashrc` for bash) and `ZDOTDIR` in `~/.zshenv`, not only at the default paths.
+- History check for zsh: `HIST_IGNORE_SPACE`, `INC_APPEND_HISTORY_TIME`, `set -o`, `NO_` options, `setopt` over several lines and the defaults of Oh My Zsh and Manjaro. It warns about `HIST_IGNORE_ALL_DUPS`, which keeps every command only once.
+- More secrets: `MYSQL_PWD`, `*_PAT`, `*PRIVATE_KEY`, `*PASSPHRASE`, names with digits or in lower case, `docker run -eNAME=…` and `--env=NAME=…`, subshells, `set -x NAME …` in fish and `$env.NAME = …` in nushell.
 
-## [Unreleased]
+### Fixed
+- Without timestamps (the zsh default) Histreel only said that there are no dated commands. It now names the missing setting, `histreel check` proposes it, and the password findings appear anyway, values masked.
+- `histreel check` no longer reports missing timestamps if the latest history entry has one.
+- A line with several secrets showed all but the first in clear text; a quoted value with spaces was masked only up to the first space.
+- Clean up reads umlauts in zsh history correctly.
 
 ## [0.5.1] - 2026-12-22
 

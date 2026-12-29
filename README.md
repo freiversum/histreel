@@ -26,6 +26,11 @@ Tests: `python3 -m pytest`.
 ## Counting rules
 
 - With a timestamp an entry counts for its year, without one only for the archive.
+- bash and zsh store no timestamps by default. Add `setopt EXTENDED_HISTORY` to
+  `~/.zshrc` or `HISTTIMEFORMAT="%F %T "` to `~/.bashrc`; counting starts from
+  then on, older commands get no date. `histreel check` shows what is missing.
+- Besides the default paths, `HISTFILE` and `ZDOTDIR` from the environment,
+  `~/.zshenv`, `~/.zshrc` and `~/.bashrc` are followed.
 - More than 40 entries of one file in the same minute count as an import.
 - atuin entries with `exit = -1` have no reliable time.
 - nushell: `history.sqlite3` has timestamps, the text file `history.txt` (the

@@ -1,4 +1,5 @@
 """Sortiert maschinelle Einträge und Importe aus und entfernt Kopien."""
+import os
 from collections import Counter
 from dataclasses import dataclass
 
@@ -17,6 +18,23 @@ class Cleaned:
     def families(self):
         """Shell-Arten, die datierte Ereignisse beitragen."""
         return sorted({s["family"] for s in self.stats if s["timed"]})
+
+    def used(self):
+        """Shell-Arten, die überhaupt Einträge haben, auch ohne Datum."""
+        return sorted({s["family"] for s in self.stats if s["entries"]})
+
+    def dated(self):
+        """Shell-Arten, deren jüngster Eintrag ein Datum hat; bei mehreren Dateien zählt die zuletzt geschriebene."""
+        newest = {}
+        for s in self.stats:
+            if s["entries"]:
+                try:
+                    at = os.path.getmtime(s["path"])
+                except OSError:
+                    at = 0
+                if at >= newest.get(s["family"], (0, False))[0]:
+                    newest[s["family"]] = (at, s["last_dated"])
+        return {family for family, (_, yes) in newest.items() if yes}
 
 
 def is_machine(cmd):
@@ -55,7 +73,7 @@ def clean(sources, runs=None):
         stats.append({"family": src.family, "path": src.path, "entries": len(src.events),
                       "timed": sum(timed.values()), "machine": len(src.events) - len(human) - claude, "claude": claude,
                       "burst": burst, "undated": len(human) - sum(timed.values()) - burst,
-                      "error": src.error})
+                      "error": src.error, "last_dated": bool(src.events and src.events[-1].ts)})
         fam = families.setdefault(src.family, Counter())
         for key, n in timed.items():
             fam[key] = max(fam[key], n)

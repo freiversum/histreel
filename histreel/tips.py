@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from . import external
 from .commands import programs
 from .i18n import plural, tr
+from .shellrc import rc_path, read
 
 # ---- Gewohnheiten ----------------------------------------------------------
 
@@ -83,7 +84,7 @@ def habits(commands, zoxide=False, tumbleweed=False, tools=()):
 def zoxide_ready(home):
     """zoxide in einer rc-Datei eingerichtet, und zwar als eigener Befehl z."""
     nu = os.path.join(".config", "nushell")
-    for rc in (".bashrc", ".zshrc", os.path.join(".config", "fish", "config.fish"),
+    for rc in (".bashrc", rc_path(home, "zsh"), os.path.join(".config", "fish", "config.fish"),
                os.path.join(nu, "config.nu"), os.path.join(nu, "env.nu")):
         for line in _read(home, rc).splitlines():
             code = line.split("#")[0]
@@ -242,15 +243,21 @@ def habit_tips(found):
 
 # ---- Sicherheit (nur TUI) --------------------------------------------------
 
-LITERAL = r"(?![\"']?[$<{])[\"']?"      # keine Variable, kein Platzhalter
+LITERAL = r"(?![\"']?[$<{`])[\"']?"     # keine Variable, kein Platzhalter
+VALUE = r"""(?P<v>(?<=')[^']{3,}|(?<=")[^"]{3,}|[^\s"']\S+[^\s"'])"""      # in Anführungszeichen bis zu deren Ende
+# Variablennamen: groß mit dem Wort an beliebiger Stelle, klein nur mit dem Wort am Ende
+NAME = (r"((?:[A-Z0-9_]*(?:PASSWORD|PASSWD|PASSWORT|PASSPHRASE|(?<!MAX_)TOKEN(?!IZ)|SECRET|API_?KEY|PRIVATE_KEY)[A-Z0-9_]*"
+        r"|[A-Z0-9_]+_(?:PWD|PAT)|(?:[a-z0-9_]*_)?(?:password|passwd|passwort|(?<!max_)token|secret|api_?key)))")
 SECRETS = [     # (Muster, Anzeige); Gruppe 1 benennt den Fund, nie den Wert
-    (rf"(?:^|\s)(--(?:password|passwd|token|api-?key|secret|client-secret))(?:=|\s+){LITERAL}(?!id=)(?P<v>[^-\s\"']\S{{2,}})", "{0} ••••••"),
+    (rf"(?:^|\s)(--(?:password|passwd|token|api-?key|secret|client-secret))(?:=|\s+){LITERAL}(?!id=)(?!-){VALUE}", "{0} ••••••"),
     (rf"Authorization:\s*(Bearer|Basic|token)\s+(?=[\w.+/=-]*\d){LITERAL}(?P<v>[\w.+/=-]{{12,}})", "Authorization: {0} ••••••"),
     (rf"\b(sshpass)\s+-p\s*{LITERAL}(?P<v>[^\s\"']+)", "{0} -p ••••••"),
     (rf"\b(mysql|mariadb|mysqldump)\b[^|;&]*\s-p{LITERAL}(?P<v>[^\s\"']+)", "{0} -p••••••"),
     (rf"\b(\w+)://[^/\s:@'\"]+:{LITERAL}(?P<v>[^/\s@'\"]{{3,}})@", "{0}://…:••••••@…"),
     (rf"\bcurl\b[^|;&]*\s(-u|--user)\s+['\"]?[^\s:'\"]+:{LITERAL}(?P<v>[^\s'\"]{{3,}})", "{0} …:••••••"),
-    (rf"(?:^|\s|;)(?:export\s+)?([A-Z_]*(?:PASSWORD|PASSWD|PASSWORT|TOKEN|SECRET|API_?KEY)[A-Z_]*)={LITERAL}(?![/~])(?P<v>[^\s\"']{{3,}})", "{0}=••••••"),
+    (rf"(?:^|[\s;&|(`\"']|\s-e|--env=|--build-arg=){NAME}={LITERAL}(?![/~]){VALUE}", "{0}=••••••"),
+    (rf"\bset\s+(?!-\w*[eq]|--erase|--query)(?:--?[\w-]+\s+)*{NAME}\s+{LITERAL}(?![/~]){VALUE}", "{0} ••••••"),       # fish
+    (rf"\$env\.{NAME}\s*=\s*{LITERAL}(?![/~]){VALUE}", "{0} = ••••••"),       # nushell
     (r"(\becho\b)(?P<v>[^|;&]*)\|\s*sudo\s+-S\b", "echo •••••• | sudo -S"),
     (r"\b(ghp_|gho_|github_pat_|glpat-|xoxb-|xoxp-)(?P<v>[\w-]{16,})", "{0}••••••"),
     (r"\b(AKIA)(?P<v>[0-9A-Z]{16})\b", "{0}••••••"),
@@ -258,17 +265,25 @@ SECRETS = [     # (Muster, Anzeige); Gruppe 1 benennt den Fund, nie den Wert
 SECRETS = [(re.compile(rx), show) for rx, show in SECRETS]
 
 
-def mask(cmd, value=None):
-    """cmd mit ersetztem Wert; ohne value sucht es das erste Geheimnis. (verdeckt, echt) oder None."""
-    if value is None:
-        for rx, _ in SECRETS:
-            m = rx.search(cmd)
-            if m:
-                value = m["v"]
-                break
-    if not value:
+def mask(cmd, extra=None):
+    """cmd mit allen Geheimnissen verdeckt: (verdeckt, echte Werte) oder None.
+
+    extra: weitere Werte, etwa von gitleaks, durch Zeilenumbruch getrennt."""
+    found = {}          # Wert -> Stelle
+    for rx, _ in SECRETS:
+        for m in rx.finditer(cmd):
+            if m["v"].strip():
+                found.setdefault(m["v"], m.start("v"))
+    for value in (extra or "").split("\n"):
+        if value and value in cmd:
+            found.setdefault(value, cmd.index(value))
+    if not found:
         return None
-    return cmd.replace(value, "••••••"), value
+    hidden = cmd
+    for value in sorted(found, key=len, reverse=True):      # lange zuerst, ein kurzer kann darin stecken
+        hidden = hidden.replace(value, "••••••")
+    whole = [v for v in sorted(found, key=found.get) if not any(v != w and v in w for w in found)]
+    return hidden, " · ".join(whole)
 
 
 def secret(cmd):
@@ -296,7 +311,7 @@ def space_advice(home, families):
         out.append(tr("bash: Leerzeichen vor den Befehl, bei dir schon aktiv.") if ok else
                    tr("bash: HISTCONTROL=ignoreboth in ~/.bashrc, dann Leerzeichen davor."))
     if "zsh" in families:
-        ok = re.search(r"^\s*setopt\b[^#\n]*hist_?ignore_?space", _read(home, ".zshrc"), re.M | re.I)
+        ok = read(_read(home, rc_path(home, "zsh")))[2].get("histignorespace")
         out.append(tr("zsh: Leerzeichen vor den Befehl, bei dir schon aktiv.") if ok else
                    tr("zsh: setopt HIST_IGNORE_SPACE, dann Leerzeichen davor."))
     if {"fish", "nu"} & set(families):
@@ -344,9 +359,7 @@ def private_tips(sources, home, env=None):
             copies.append(base)
             lines += len(src.events)
         for event in src.events:
-            hidden = mask(event.cmd)
-            if not hidden and event.cmd in extra:
-                hidden = mask(event.cmd, extra[event.cmd][1])
+            hidden = mask(event.cmd, extra.get(event.cmd, (None, None))[1])
             if not hidden:
                 continue
             name = next(iter(programs(event.cmd)), "")

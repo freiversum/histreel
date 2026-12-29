@@ -127,8 +127,8 @@ EN = {
     "ohne PNG (sonst immer, wenn resvg oder rsvg-convert da ist)": "no PNG (otherwise whenever resvg or rsvg-convert is there)",
     "eigene Programmnamen und Rechnername zeigen": "show own program names and the host name",
     "History-Einstellungen prüfen und Änderungen als Diff zeigen": "check history settings and show changes as a diff",
-    "Keine bash- oder zsh-Befehle mit Datum gefunden. fish behält von sich aus alles.":
-        "No dated bash or zsh commands found. fish keeps everything on its own.",
+    "Keine bash- oder zsh-Befehle gefunden. fish behält von sich aus alles.":
+        "No bash or zsh commands found. fish keeps everything on its own.",
     "Vorschlag, histreel ändert selbst nichts:": "Suggestion, histreel changes nothing itself:",
     "Eingebundene Dateien und /etc bleiben unberücksichtigt.": "Sourced files and /etc are not looked at.",
     "Die Oberfläche braucht Textual (Arch: python-textual, sonst: pip install textual).":
@@ -276,6 +276,13 @@ EN = {
     "Besser: eza -l --git": "Better: eza -l --git",
     "nur anonyme Zählwerte je Tipp-Regel ausgeben, zum Weitergeben": "print only anonymous counts per tip rule, to share",
     "Befehle mit Leerzeichen davor bleiben aus der History (HISTCONTROL)": "Commands with a leading space stay out of the history (HISTCONTROL)",
+    "Befehle mit Leerzeichen davor bleiben aus der History (HIST_IGNORE_SPACE)": "Commands with a leading space stay out of the history (HIST_IGNORE_SPACE)",
+    "Mit HIST_IGNORE_ALL_DUPS bleibt jeder Befehl nur einmal stehen, die Zahlen fallen zu klein aus": "HIST_IGNORE_ALL_DUPS keeps every command only once, the numbers come out too small",
+    "Dazu diese Zeile, sonst behält zsh jeden Befehl nur einmal und die Zahlen fallen zu klein aus:": "Add this line too, otherwise zsh keeps every command only once and the numbers come out too small:",
+    "Ohne HIST_IGNORE_SPACE landet auch ein Befehl mit Passwort in der History": "Without HIST_IGNORE_SPACE even a command with a password ends up in the history",
+    "{key} {value}: dein Tempo ist ohne Datum unbekannt": "{key} {value}: without dates your pace is unknown",
+    "{shell} speichert von sich aus kein Datum. Diese Zeile in {rc} ändert das:": "{shell} does not store dates by default. This line in {rc} changes that:",
+    "Gezählt wird ab dann, ältere Befehle bekommen kein Datum. 'histreel check' prüft den Rest.": "Counting starts from then on, older commands get no date. 'histreel check' looks at the rest.",
     "Ohne HISTCONTROL=ignoreboth landet auch ein Befehl mit Passwort in der History": "Without HISTCONTROL=ignoreboth even a command with a password ends up in the history",
     "Datenbank, dort mit dem Programm selbst löschen": "database, delete there with the program itself",
     'Abbrechen': 'Cancel',

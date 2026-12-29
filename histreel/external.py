@@ -41,7 +41,7 @@ def is_dummy(value):
 
 
 def gitleaks(commands):
-    """{Befehl: (Regel, Wert)} für alle Befehle, in denen gitleaks ein Geheimnis sieht."""
+    """{Befehl: (Regel, Werte)} für alle Befehle, in denen gitleaks ein Geheimnis sieht."""
     exe = find("gitleaks")
     commands = list(dict.fromkeys(commands))
     if not exe or not commands:
@@ -55,7 +55,12 @@ def gitleaks(commands):
     except (ValueError, KeyError, TypeError):
         return {}
     # über den Wert zuordnen: die Zeilennummern zählen je nach Version verschieden
-    return {c: (rule, secret) for secret, rule in hits if len(secret) >= 8 and not is_dummy(secret) for c in commands if secret in c and not PUBLIC.search(c)}
+    found = {}
+    for secret, rule in dict.fromkeys(hits):
+        for c in commands if len(secret) >= 8 and not is_dummy(secret) else []:
+            if secret in c and not PUBLIC.search(c):        # mehrere Werte trennt ein Zeilenumbruch
+                found[c] = (rule, f"{found[c][1]}\n{secret}" if c in found else secret)
+    return found
 
 
 # ---- tealdeer ---------------------------------------------------------------

@@ -14,7 +14,7 @@ from .merge import MergeError, merge
 from .privacy import anonymize
 from .sources import load
 from .tips import BETTER, example_tips, habits, is_tumbleweed, private_tips, zoxide_ready
-from .check import inspect, pace
+from .check import inspect, pace, shells, undated_help
 
 
 def parser():
@@ -71,9 +71,9 @@ def collectors(home, own, source):
 
 
 def show_check(home, cleaned):
-    results = inspect(home, cleaned.families(), pace(cleaned))
+    results = inspect(home, shells(cleaned, home), pace(cleaned), cleaned.dated())
     if not results:
-        print(tr("Keine bash- oder zsh-Befehle mit Datum gefunden. fish behält von sich aus alles."))
+        print(tr("Keine bash- oder zsh-Befehle gefunden. fish behält von sich aus alles."))
     for rc, findings, diff in results:
         print(f"~/{rc}")
         for ok, sentence in findings:
@@ -82,6 +82,25 @@ def show_check(home, cleaned):
             print("\n" + tr("Vorschlag, histreel ändert selbst nichts:") + f"\n\n{diff}")
     print("\n" + tr("Eingebundene Dateien und /etc bleiben unberücksichtigt."))
     return 0
+
+
+def nothing_dated(year, cleaned=None, home=None):
+    """Grund und Abhilfe, wenn es für das Jahr keine datierten Befehle gibt."""
+    print(tr("Für {year} gibt es keine datierten Befehle. 'histreel sources' zeigt, warum.", year=year), file=sys.stderr)
+    for line in undated_help(cleaned, home) if cleaned and not cleaned.timed else []:
+        print("\n" + line, file=sys.stderr)
+
+
+def show_private(private):
+    """Sicherheitsfunde ohne Oberfläche, die Werte immer verdeckt. Sie brauchen kein Datum."""
+    for tip in private:
+        print(f"\n{tip.title} ({tip.count})")
+        for base, hidden, _, n, _ in tip.items:
+            print(f"  {base}: {hidden}" + (f" ({n}×)" if n > 1 else ""))
+        for name, _ in tip.found:
+            print(f"  {name}")
+        for line in tip.now:
+            print(f"  → {line}")
 
 
 def tui(cleaned, year, home, own, source, private, examples, env=None):
@@ -94,7 +113,9 @@ def tui(cleaned, year, home, own, source, private, examples, env=None):
               + tr("Ohne geht: histreel export"), file=sys.stderr)
         return 1
     if not any(dt.datetime.fromtimestamp(ts).year == year for ts, _ in cleaned.timed):
-        print(tr("Für {year} gibt es keine datierten Befehle. 'histreel sources' zeigt, warum.", year=year), file=sys.stderr)
+        nothing_dated(year, cleaned, home)
+        if not cleaned.timed:
+            show_private(private)
         return 1
     system_numbers, git_numbers = collectors(home, own, source)
     unreadable = source[0] if source and not os.access(source[1], os.R_OK) else None
@@ -152,10 +173,9 @@ def export_file(a):
     return write_export(facts, a, hosts[0] if len(hosts) == 1 else None)
 
 
-def write_export(facts, a, hostname):
+def write_export(facts, a, hostname, cleaned=None):
     if not facts["commands"]:
-        print(tr("Für {year} gibt es keine datierten Befehle. 'histreel sources' zeigt, warum.", year=facts["year"]),
-              file=sys.stderr)
+        nothing_dated(facts["year"], cleaned, a.home)
         return 1
     png = not a.no_png and renderer() is not None
     host = hostname if a.names else None
@@ -202,6 +222,8 @@ def main(argv=None):
             print(f"{name[-33:]:<34}{s['entries']:>9}{s['timed']:>9}{s['machine']:>10}{s['claude']:>8}{s['burst']:>8}{s['undated']:>11}"
                   + ("  " + tr("Fehler: {error}", error=s["error"]) if s["error"] else ""))
         print("\n" + tr("Nach Abzug von Kopien datiert: {n}", n=len(cleaned.timed)))
+        for line in undated_help(cleaned, a.home):
+            print("\n" + line)
         return 0
 
     year = getattr(a, "year", None) or (dt.datetime.fromtimestamp(cleaned.timed[-1][0]).year if cleaned.timed else dt.date.today().year)
@@ -217,7 +239,7 @@ def main(argv=None):
         full = collect(cleaned, year, git=git_numbers(year, ids=True), host=os.uname().nodename, **system_numbers(year))
         return write_json({**derive(full), "merge": full}, a.output)
     facts = build(cleaned, year, git=git_numbers(year), **system_numbers(year))
-    return write_export(facts, a, os.uname().nodename)
+    return write_export(facts, a, os.uname().nodename, cleaned)
 
 
 if __name__ == "__main__":

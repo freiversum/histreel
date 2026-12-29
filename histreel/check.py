@@ -3,39 +3,16 @@
 import difflib
 import os
 import re
-import shlex
 import shutil
 import tempfile
 
 from .i18n import tr
+from .shellrc import ASSIGN, RC, rc_path, read, text
 from .story import HISTORY_TIPS
 
-RC = {"bash": ".bashrc", "zsh": ".zshrc"}
-ASSIGN = re.compile(r"^(\s*)((?:export\s+)?)(HISTSIZE|HISTFILESIZE|HISTTIMEFORMAT|HISTCONTROL|SAVEHIST)=(.*)$")
-REFERENCE = re.compile(r"\$\{?(\w+)\}?")
 YEARS_WANTED = 2
-
-
-def read(text):
-    """(Werte, Zeilennummern, Optionen); die letzte Zuweisung gilt."""
-    values, where, options = {}, {}, {}
-    for i, line in enumerate(text.splitlines()):
-        m = ASSIGN.match(line)
-        if m:
-            try:
-                words = shlex.split(m[4], comments=True)
-            except ValueError:
-                words = []
-            values[m[3]] = REFERENCE.sub(lambda r: values.get(r[1], ""), words[0] if words else "")
-            where[m[3]] = i
-            continue
-        words = line.split("#")[0].split()
-        if words[:1] == ["shopt"] and "histappend" in words:
-            options["histappend"] = "-u" not in words
-        if words[:1] in (["setopt"], ["unsetopt"]):
-            for word in words[1:]:
-                options[word.lower().replace("_", "")] = words[0] == "setopt"
-    return values, where, options
+KEEP_DUPLICATES = "unsetopt HIST_IGNORE_ALL_DUPS"
+PLENTY = 100_000       # Einträge, die ohne bekanntes Tempo als reichlich gelten
 
 
 def reach(value, per_day):
@@ -54,15 +31,39 @@ def duration(days):
     return tr("{n} Jahre", n=round(days / 365))
 
 
-def check(shell, text, per_day):
+def shells(cleaned, home):
+    """Zu prüfende Shells: alle mit datierten Befehlen, dazu die ohne Datum, wenn sie eingerichtet sind."""
+    dated = cleaned.families()
+    undated = [s for s in cleaned.used() if s not in dated and s in RC]
+    return dated + [s for s in undated if not dated or os.path.exists(rc_path(home, s))]
+
+
+def undated_help(cleaned, home):
+    """Warum es keine datierten Befehle gibt und welche Zeile das ändert."""
+    lines = {"zsh": "setopt EXTENDED_HISTORY", "bash": 'HISTTIMEFORMAT="%F %T "'}
+    out = []
+    for shell in cleaned.used():
+        if shell in lines and shell not in cleaned.families():
+            out.append(tr("{shell} speichert von sich aus kein Datum. Diese Zeile in {rc} ändert das:", shell=shell, rc=f"~/{rc_name(home, shell)}") + f"\n\n    {lines[shell]}\n")
+            if shell == "zsh" and read(text(rc_path(home, shell)))[2].get("histignorealldups"):
+                out.append(tr("Dazu diese Zeile, sonst behält zsh jeden Befehl nur einmal und die Zahlen fallen zu klein aus:") + f"\n\n    {KEEP_DUPLICATES}\n")
+    if out:
+        out.append(tr("Gezählt wird ab dann, ältere Befehle bekommen kein Datum. 'histreel check' prüft den Rest."))
+    return out
+
+
+def check(shell, text, per_day, stamped=False):
     """([(in Ordnung?, Satz)], Diff-Text) für eine rc-Datei."""
-    findings, old, new = proposal(shell, text, per_day)
+    findings, old, new = proposal(shell, text, per_day, stamped)
     name = RC[shell]
     return findings, "\n".join(difflib.unified_diff(old, new, f"a/{name}", f"b/{name}", lineterm="", n=1))
 
 
-def proposal(shell, text, per_day):
-    """([(in Ordnung?, Satz)], alte Zeilen, neue Zeilen) für eine rc-Datei."""
+def proposal(shell, text, per_day, dated=False):
+    """([(in Ordnung?, Satz)], alte Zeilen, neue Zeilen) für eine rc-Datei.
+
+    dated: Der jüngste Eintrag der History hat ein Datum. Dann ist es eingeschaltet, auch wenn es
+    hier nicht steht (eingebundene Datei, /etc)."""
     values, where, options = read(text)
     findings, changes = [], {}
     tips = dict(t.split("=") for t in HISTORY_TIPS[shell])
@@ -73,8 +74,9 @@ def proposal(shell, text, per_day):
             changes[key] = line
 
     if shell == "bash":
-        stamped = "HISTTIMEFORMAT" in values
-        say(stamped, tr("Zeitstempel aktiv (HISTTIMEFORMAT)") if stamped else tr("Ohne HISTTIMEFORMAT hat kein Befehl ein Datum"),
+        named = "HISTTIMEFORMAT" in values
+        stamped = named or dated
+        say(stamped, tr("Zeitstempel aktiv (HISTTIMEFORMAT)") if named else tr("Zeitstempel aktiv") if stamped else tr("Ohne HISTTIMEFORMAT hat kein Befehl ein Datum"),
             "HISTTIMEFORMAT", 'HISTTIMEFORMAT="%F %T "')
         appends = options.get("histappend", False)
         say(appends, tr("histappend aktiv") if appends else tr("Ohne histappend überschreiben sich Terminals gegenseitig"),
@@ -85,19 +87,30 @@ def proposal(shell, text, per_day):
             else tr("Ohne HISTCONTROL=ignoreboth landet auch ein Befehl mit Passwort in der History"),
             "HISTCONTROL", "HISTCONTROL=ignoreboth")
     else:
-        stamped = options.get("extendedhistory", False) or options.get("sharehistory", False)
+        shared = options.get("sharehistory", False)
+        stamped = shared or options.get("extendedhistory", dated)
         say(stamped, tr("Zeitstempel aktiv") if stamped else tr("Ohne EXTENDED_HISTORY hat kein Befehl ein Datum"),
             "extendedhistory", "setopt EXTENDED_HISTORY")
-        appends = options.get("incappendhistory", False) or options.get("sharehistory", False)
+        appends = shared or options.get("incappendhistory", False) or options.get("incappendhistorytime", False)
         say(appends, tr("Befehle werden sofort geschrieben") if appends else tr("Ohne INC_APPEND_HISTORY geht beim Absturz viel verloren"),
             "incappendhistory", "setopt INC_APPEND_HISTORY")
+        spaced = options.get("histignorespace", False)
+        say(spaced, tr("Befehle mit Leerzeichen davor bleiben aus der History (HIST_IGNORE_SPACE)") if spaced
+            else tr("Ohne HIST_IGNORE_SPACE landet auch ein Befehl mit Passwort in der History"),
+            "histignorespace", "setopt HIST_IGNORE_SPACE")
+        if options.get("histignorealldups"):
+            say(False, tr("Mit HIST_IGNORE_ALL_DUPS bleibt jeder Befehl nur einmal stehen, die Zahlen fallen zu klein aus"),
+                "histignorealldups", KEEP_DUPLICATES)
     for key, wanted in tips.items():
         value = values.get(key)
         if value is None and key == "HISTFILESIZE":
             value = values.get("HISTSIZE")
         days = reach(value, per_day)
         shown = value if value is not None else tr("nicht gesetzt")
-        if days is None:
+        if not per_day and not re.fullmatch(r"-\d+", value or ""):
+            enough = (value or "").isdigit() and int(value) >= PLENTY
+            say(enough, tr("{key} {value}: dein Tempo ist ohne Datum unbekannt", key=key, value=shown), key, f"{key}={wanted}")
+        elif days is None:
             say(True, tr("{key} {value}: reicht", key=key, value=shown))
         else:
             say(days >= YEARS_WANTED * 365, tr("{key} {value}: reicht bei deinem Tempo etwa {duration}", key=key, value=shown, duration=duration(days)),
@@ -118,17 +131,17 @@ def proposal(shell, text, per_day):
     return findings, old, new
 
 
-def write_rc(home, shell, per_day):
+def write_rc(home, shell, per_day, dated=False):
     """Schreibt den Vorschlag in die rc-Datei, die alte bleibt als <Name>.histreel-bak.
 
     (Pfad, Sicherung) oder None, wenn nichts zu ändern ist."""
-    path = os.path.realpath(os.path.join(home, RC[shell]))
+    path = os.path.realpath(rc_path(home, shell))
     try:
         with open(path, encoding="utf-8") as fh:
             text = fh.read()
     except FileNotFoundError:
         text = ""
-    _, old, new = proposal(shell, text, per_day)
+    _, old, new = proposal(shell, text, per_day, dated)
     if old == new:
         return None
     backup = path + ".histreel-bak"
@@ -150,20 +163,24 @@ def write_rc(home, shell, per_day):
     return path, backup
 
 
-def inspect(home, shells, per_day):
-    """[(rc-Datei, Befunde, Diff)] für die genutzten Shells."""
+def rc_name(home, shell):
+    return os.path.relpath(rc_path(home, shell), home)
+
+
+def inspect(home, shells, per_day, dated=()):
+    """[(rc-Datei, Befunde, Diff)] für die genutzten Shells; dated: Shells, deren jüngster Eintrag ein Datum hat."""
     out = []
     for shell in shells:
         if shell not in RC:
             continue
         try:
-            with open(os.path.join(home, RC[shell]), encoding="utf-8", errors="replace") as fh:
+            with open(rc_path(home, shell), encoding="utf-8", errors="replace") as fh:
                 text = fh.read()
         except FileNotFoundError:
             text = ""
         except OSError:
             continue
-        out.append((RC[shell], *check(shell, text, per_day)))
+        out.append((rc_name(home, shell), *check(shell, text, per_day, shell in dated)))
     return out
 
 

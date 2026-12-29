@@ -5,6 +5,8 @@ import re
 import sqlite3
 from dataclasses import dataclass
 
+from .shellrc import histfiles, zdotdir
+
 
 @dataclass(frozen=True)
 class Event:
@@ -53,7 +55,7 @@ def parse_bash(data):
     return events
 
 
-def _unmetafy(data):
+def unmetafy(data):
     """zsh speichert manche Bytes als 0x83, gefolgt vom Byte XOR 32."""
     if b"\x83" not in data:
         return data
@@ -71,7 +73,7 @@ def _unmetafy(data):
 
 def parse_zsh(data):
     events, ts, cur = [], None, None
-    for line in _unmetafy(data).decode("utf-8", "replace").split("\n"):
+    for line in unmetafy(data).decode("utf-8", "replace").split("\n"):
         if cur is None:
             m = re.match(r": *(\d+):\d+;(.*)", line)
             ts, cur = (int(m[1]), m[2]) if m else (None, line)
@@ -135,14 +137,20 @@ def candidates(home, env=None):
     found = []
     # auch liegengebliebene Kopien wie .bash_history-1234.tmp
     found += [("bash", p) for p in sorted(glob.glob(os.path.join(glob.escape(home), ".bash_history*")))]
-    for name in (".zsh_history", ".zhistory", ".histfile"):
-        found.append(("zsh", os.path.join(env.get("ZDOTDIR") or home, name)))
+    for folder in dict.fromkeys((zdotdir(home, env), home)):
+        for name in (".zsh_history", ".zhistory", ".histfile"):
+            found.append(("zsh", os.path.join(folder, name)))
+    found += histfiles(home, env)
     found.append(("fish", os.path.join(data, "fish", "fish_history")))
     config = env.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")
     for name in ("history.txt", "history.sqlite3"):
         found.append(("nu", os.path.join(config, "nushell", name)))
     found.append(("atuin", os.path.join(data, "atuin", "history.db")))
-    return [(f, p) for f, p in found if os.path.isfile(p)]
+    unique = {}
+    for f, p in found:
+        if os.path.isfile(p):
+            unique.setdefault(os.path.realpath(p), (f, p))
+    return list(unique.values())
 
 
 def load(home, env=None):

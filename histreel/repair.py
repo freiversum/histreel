@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 
 from . import external
 from .i18n import tr
+from .sources import unmetafy
 from .tips import LEFTOVER, mask
 
 TIMESTAMP = re.compile(rb"#\d{9,11}")
@@ -67,7 +68,7 @@ def records(family, raw):
             cur = []
         if cur:
             out.append(cur)
-        return [(b"".join(r), ZSH_HEAD.sub(b"", b"".join(r), count=1).decode("utf-8", "replace")) for r in out]
+        return [(b"".join(r), unmetafy(ZSH_HEAD.sub(b"", b"".join(r), count=1)).decode("utf-8", "replace")) for r in out]
     if family == "fish":
         head = []
         for line in lines:
@@ -88,7 +89,7 @@ def _finds(items):
     extra = external.gitleaks(texts)
     found = {}
     for text in texts:
-        hit = mask(text) or (mask(text, extra[text][1]) if text in extra else None)
+        hit = mask(text, extra.get(text, (None, None))[1])
         if hit:
             found[text] = hit
     return found
